@@ -17,6 +17,7 @@ import {
   nowIso,
   validateStrategyInput,
 } from './strategy.js';
+import { interpretStrategy, isApproved } from './interpreter.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -43,7 +44,14 @@ function substantive(strategy) {
 
 function publicStrategy(strategy) {
   const { versions, ...rest } = strategy;
-  return { ...rest, versionCount: Array.isArray(versions) ? versions.length : 1 };
+  // Approval is bound to a fingerprint of the exact rule text, so any edit revokes it.
+  const approved = isApproved(strategy);
+  return {
+    ...rest,
+    approved,
+    approvedAt: approved ? strategy.approval.approvedAt : null,
+    versionCount: Array.isArray(versions) ? versions.length : 1,
+  };
 }
 
 function findStrategy(id) {
@@ -60,7 +68,7 @@ function strategySummary(strategy) {
     id: strategy.id,
     name: strategy.name,
     version: strategy.version,
-    approved: Boolean(strategy.approved),
+    approved: isApproved(strategy),
     status: strategy.status,
     symbol: strategy.symbol,
     direction: strategy.direction,
@@ -161,7 +169,7 @@ export function createApp() {
     const strategy = findStrategy(req.params.id);
     if (!strategy) return res.status(404).json({ error: 'Strategy not found.' });
     const readiness = checkActivationReadiness(strategy);
-    res.json({ strategy: publicStrategy(strategy), readiness });
+    res.json({ strategy: publicStrategy(strategy), readiness, interpretation: interpretStrategy(strategy) });
   });
 
   app.post('/api/strategies', async (req, res, next) => {
@@ -218,6 +226,7 @@ export function createApp() {
         target.version = target.version + 1;
         // Changed rules must be reviewed again before the EA may trade them.
         target.approved = false;
+        target.approval = null;
         target.isExample = false;
         Object.assign(target, normalized, { updatedAt: ts });
       });
@@ -227,6 +236,66 @@ export function createApp() {
         warnings,
         readiness: checkActivationReadiness(updated),
         versionBumped: changed,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/strategies/:id/interpretation', (req, res) => {
+    const strategy = findStrategy(req.params.id);
+    if (!strategy) return res.status(404).json({ error: 'Strategy not found.' });
+    res.json({ interpretation: interpretStrategy(strategy), approved: isApproved(strategy) });
+  });
+
+  app.post('/api/strategies/:id/approval', async (req, res, next) => {
+    try {
+      const strategy = findStrategy(req.params.id);
+      if (!strategy) return res.status(404).json({ error: 'Strategy not found.' });
+
+      if (!req.body?.approve) {
+        await mutate((state) => {
+          const target = state.strategies.find((s) => s.id === req.params.id);
+          target.approval = null;
+          target.approved = false;
+          target.updatedAt = nowIso();
+        });
+        return res.json({
+          strategy: publicStrategy(findStrategy(req.params.id)),
+          note: 'Approval withdrawn. The EA may not trade this strategy.',
+        });
+      }
+
+      const interpretation = interpretStrategy(strategy);
+      if (!interpretation.readyForApproval) {
+        return res.status(409).json({
+          error: `Resolve the blocking items first. ${interpretation.summary}`,
+          interpretation,
+        });
+      }
+      if (req.body?.fingerprint && req.body.fingerprint !== interpretation.fingerprint) {
+        return res.status(409).json({
+          error: 'These rules changed since you reviewed them. Interpret them again, then approve.',
+          interpretation,
+        });
+      }
+
+      await mutate((state) => {
+        const target = state.strategies.find((s) => s.id === req.params.id);
+        target.approval = {
+          approved: true,
+          approvedAt: nowIso(),
+          fingerprint: interpretation.fingerprint,
+          approvedVersion: target.version,
+          interpretedRules: interpretation.counts.interpreted,
+        };
+        target.approved = true;
+        target.updatedAt = nowIso();
+      });
+      res.json({
+        strategy: publicStrategy(findStrategy(req.params.id)),
+        interpretation,
+        note: 'Rules approved. The EA may trade this strategy while it is active.',
       });
     } catch (err) {
       next(err);
@@ -255,6 +324,15 @@ export function createApp() {
           error: 'This strategy is not complete enough to activate. The EA must never trade unclear rules.',
           errors,
           missing: readiness.missing,
+        });
+      }
+
+      // Activation additionally requires an approved interpretation of the rules.
+      if (!isApproved(strategy)) {
+        return res.status(409).json({
+          error: 'Review and approve the interpreted rules before activating this strategy.',
+          errors: [],
+          missing: ['Interpreter approval: open the review section, interpret your rules and approve them.'],
         });
       }
 
@@ -459,7 +537,7 @@ export function createApp() {
         allowedDirections: settings.allowedDirections,
         risk: settings.risk,
         // The EA may only trade a strategy that is active AND approved.
-        strategy: active && active.approved ? strategySummary(active) : null,
+        strategy: active && isApproved(active) ? strategySummary(active) : null,
       });
     } catch (err) {
       next(err);
