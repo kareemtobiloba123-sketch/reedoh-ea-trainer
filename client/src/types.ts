@@ -1,0 +1,135 @@
+export type Direction = 'both' | 'buy' | 'sell';
+export type StrategyStatus = 'draft' | 'active' | 'inactive';
+export type LimitMode = 'points' | 'atr' | 'percent' | 'none';
+export type TradingMode = 'demo' | 'live';
+
+export interface Condition {
+  id: string;
+  left: string;
+  operator: string;
+  right: string;
+  timeframe: string;
+  note: string;
+}
+
+export interface LimitRule {
+  mode: LimitMode;
+  value: number;
+  note: string;
+}
+
+export interface RiskSettings {
+  riskPerTradePercent: number;
+  maxDailyLossPercent: number;
+  maxTradesPerDay: number;
+  maxOpenPositions: number;
+}
+
+export interface Strategy {
+  id: string;
+  name: string;
+  description: string;
+  symbol: string;
+  direction: Direction;
+  status: StrategyStatus;
+  approved: boolean;
+  isExample?: boolean;
+  version: number;
+  versionCount?: number;
+  timeframes: string[];
+  indicators: string[];
+  entryRulesText: string;
+  exitRulesText: string;
+  entryConditions: Condition[];
+  exitConditions: Condition[];
+  stopLoss: LimitRule;
+  takeProfit: LimitRule;
+  risk: RiskSettings;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ValidationIssue {
+  field: string;
+  message: string;
+}
+
+export interface Readiness {
+  ready: boolean;
+  missing: string[];
+}
+
+export interface StrategySummary {
+  id: string;
+  name: string;
+  version: number;
+  approved: boolean;
+  status: StrategyStatus;
+  symbol: string;
+  direction: Direction;
+}
+
+export interface EaConnection {
+  connected: boolean;
+  lastHeartbeat: string | null;
+  terminal: string | null;
+  account: string | null;
+  accountType: string | null;
+  symbol: string | null;
+}
+
+export interface AppStatus {
+  serverTime: string;
+  version: string;
+  ea: EaConnection;
+  activeStrategy: StrategySummary | null;
+  autoTradingEnabled: boolean;
+  tradingMode: TradingMode;
+  risk: RiskSettings;
+  counts: {
+    strategies: number;
+    active: number;
+    drafts: number;
+    journalEntries: number;
+  };
+}
+
+export interface OperatorOption {
+  value: string;
+  label: string;
+  needsValue: boolean;
+}
+
+export interface Meta {
+  operators: OperatorOption[];
+  timeframes: string[];
+  directions: { value: Direction; label: string }[];
+  limitModes: { value: LimitMode; label: string }[];
+  symbols: string[];
+  priceSources: string[];
+  riskBounds: Record<keyof RiskSettings, { min: number; max: number }>;
+  defaults: { symbol: string; direction: Direction };
+}
+
+export interface AppSettings {
+  autoTradingEnabled: boolean;
+  tradingMode: TradingMode;
+  allowedDirections: Direction;
+  risk: RiskSettings;
+  eaTokenMasked: string;
+  eaConnected: boolean;
+  eaConnection: Omit<EaConnection, 'connected'>;
+}
+
+export interface StrategyResponse {
+  strategy: Strategy;
+  warnings?: string[];
+  readiness?: Readiness;
+  versionBumped?: boolean;
+}
+
+export interface ApiError extends Error {
+  status?: number;
+  errors?: ValidationIssue[];
+  missing?: string[];
+}
