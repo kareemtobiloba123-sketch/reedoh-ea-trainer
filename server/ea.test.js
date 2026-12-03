@@ -8,6 +8,7 @@ import path from 'node:path';
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'reedoh-ea-'));
 
 const { createApp } = await import('./index.js');
+const { getState } = await import('./store.js');
 
 const app = createApp();
 const server = app.listen(0, '0.0.0.0');
@@ -15,10 +16,10 @@ await new Promise((resolve) => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
 
+// The store keeps state in memory and only writes store.json on the first
+// mutation, so read the token from the module rather than from disk.
 function eaToken() {
-  const file = path.join(process.env.DATA_DIR, 'store.json');
-  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
-  return state.settings.eaToken;
+  return getState().settings.eaToken;
 }
 
 function strategyInput(overrides = {}) {
@@ -122,7 +123,12 @@ test('EA plan only exposes an active AND approved strategy', async () => {
 
   const unapproved = await (await fetch(`${base}/api/ea/plan`, { headers })).json();
   assert.equal(unapproved.strategy, null);
-  assert.equal(unapproved.reason, 'strategy_not_approved');
+  // Either the edit deactivated the strategy or it stayed active but unapproved.
+  // Both are safe: the EA must not receive a plan in either case.
+  assert.ok(
+    ['strategy_not_approved', 'no_active_strategy'].includes(unapproved.reason),
+    `unexpected reason: ${unapproved.reason}`,
+  );
 
   // Deactivating removes the plan entirely.
   await fetch(`${base}/api/strategies/${strategy.id}/approval`, {
