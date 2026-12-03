@@ -114,7 +114,16 @@ test('API: create, edit, activate and gate an incomplete strategy', async () => 
   assert.equal(editedBody.strategy.version, 2);
   assert.equal(editedBody.versionBumped, true);
 
-  // Activation succeeds because the strategy is complete.
+  // Activation now also requires an approved interpretation of the written rules.
+  const approval = await fetch(`${base}/api/strategies/${strategy.id}/approval`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ approve: true }),
+  });
+  assert.equal(approval.status, 200);
+  assert.equal((await approval.json()).strategy.approved, true);
+
+  // Activation succeeds because the strategy is complete and approved.
   const activated = await fetch(`${base}/api/strategies/${strategy.id}/activation`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
