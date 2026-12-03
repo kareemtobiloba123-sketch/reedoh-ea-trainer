@@ -33,6 +33,7 @@ export interface Strategy {
   direction: Direction;
   status: StrategyStatus;
   approved: boolean;
+  approvedAt?: string | null;
   isExample?: boolean;
   version: number;
   versionCount?: number;
@@ -153,4 +154,52 @@ export interface ApiError extends Error {
   status?: number;
   errors?: ValidationIssue[];
   missing?: string[];
+}
+
+export type RuleStatus = 'interpreted' | 'needs_clarification' | 'unsupported' | 'meta';
+
+export interface InterpretedCondition {
+  left: string;
+  operator: string;
+  right: string;
+  timeframe: string;
+}
+
+export interface InterpreterRule {
+  index: number;
+  kind: 'entry' | 'exit';
+  text: string;
+  status: RuleStatus;
+  condition: InterpretedCondition | null;
+  conditionRef: { kind: 'entry' | 'exit'; index: number } | null;
+  mql5?: string | null;
+  explanation?: string;
+  question?: string | null;
+  suggestion?: string | null;
+  assumptions?: string[];
+}
+
+export interface InterpreterIssue {
+  severity: 'blocking' | 'warning';
+  code: string;
+  ruleIndex?: number;
+  message: string;
+}
+
+export interface Interpretation {
+  fingerprint: string;
+  generatedAt: string;
+  rules: InterpreterRule[];
+  issues: InterpreterIssue[];
+  counts: {
+    total: number;
+    interpreted: number;
+    meta: number;
+    needsClarification: number;
+    unsupported: number;
+    warnings: number;
+    blocking: number;
+  };
+  readyForApproval: boolean;
+  summary: string;
 }
