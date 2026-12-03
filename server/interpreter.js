@@ -31,7 +31,15 @@ const PRICE_ALIASES = {
   low: 'Low',
   bid: 'Bid',
   ask: 'Ask',
+  price: 'Close',
+  'the price': 'Close',
+  'market price': 'Close',
+  'current price': 'Close',
+  candle: 'Close',
 };
+
+/** Aliases that must be shown as an explicit assumption in the review. */
+const ASSUMED_PRICE_ALIASES = new Set(['price', 'the price', 'market price', 'current price', 'candle']);
 
 /** Phrases are matched longest-first so "is greater than or equal to" wins. */
 const PHRASES = [
@@ -95,7 +103,8 @@ const FILLERS = [
   'wait for', 'wait until', 'only when', 'only if', 'only', 'and', 'then', 'when', 'if',
   'confirm that', 'confirm', 'check that', 'make sure', 'ensure', 'i want to', 'i will',
   'open a trade', 'open', 'enter a trade', 'enter', 'go long', 'go short', 'buy', 'sell',
-  'the', 'a', 'an', 'my', 'candle', 'bar',
+  'entry', 'exit', 'signal',
+  'the', 'a', 'an', 'my', 'bar',
 ];
 
 function stripFillers(text) {
@@ -136,19 +145,24 @@ function unsupportedHint(text) {
 function classifySide(raw) {
   const cleaned = String(raw || '')
     .replace(/[.,;:!?]+$/g, '')
+    .replace(/\s+(on|in|at|the)$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
 
   if (!cleaned) return { type: 'empty' };
 
   const asPrice = PRICE_ALIASES[cleaned.toLowerCase()];
-  if (asPrice) return { type: 'price', value: asPrice };
+  if (asPrice) {
+    return { type: 'price', value: asPrice, assumed: ASSUMED_PRICE_ALIASES.has(cleaned.toLowerCase()) };
+  }
 
   const stripped = stripFillers(cleaned);
   if (!stripped) return { type: 'empty' };
 
   const price = PRICE_ALIASES[stripped.toLowerCase()];
-  if (price) return { type: 'price', value: price };
+  if (price) {
+    return { type: 'price', value: price, assumed: ASSUMED_PRICE_ALIASES.has(stripped.toLowerCase()) };
+  }
 
   const indicator = /^([a-z]+)\s*\(\s*([\d.]+)?\s*\)$/i.exec(stripped);
   if (indicator) {
@@ -231,8 +245,10 @@ function parseRule(rawText, kind, index) {
 
   const tfMatch = TIMEFRAME_RE.exec(text);
   const timeframe = tfMatch ? tfMatch[1].toUpperCase().replace('MN1', 'MN') : '';
-  let body = normalizeIndicatorText(text);
-  if (tfMatch) body = body.replace(new RegExp(`\\b${tfMatch[1]}\\b`, 'i'), ' ');
+  let body = normalizeIndicatorText(text).replace(/\b(back|again)\b/gi, ' ');
+  if (tfMatch) {
+    body = body.replace(new RegExp(`\\b(?:on|in|at)?\\s*(?:the\\s+)?${tfMatch[1]}\\b`, 'i'), ' ');
+  }
   body = body.replace(/\b(on|in|at)\s+the\b/gi, ' ').replace(/\s+/g, ' ').trim();
 
   let hit = null;
@@ -297,6 +313,9 @@ function parseRule(rawText, kind, index) {
     rule.assumptions.push('The missing subject is read as the candle Close. Change it if you meant Open, High or Low.');
     left.type = 'price';
     left.value = 'Close';
+  }
+  if (left.assumed || right.assumed) {
+    rule.assumptions.push('"Price" is read as the candle Close. Say Open, High or Low if you meant something else.');
   }
 
   const condition = {
