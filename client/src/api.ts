@@ -3,6 +3,7 @@ import type {
   AppSettings,
   AppStatus,
   Direction,
+  Interpretation,
   JournalEntry,
   Meta,
   Readiness,
@@ -66,6 +67,15 @@ export const api = {
       body: JSON.stringify({ active }),
     }),
   deleteStrategy: (id: string) => request<{ ok: true }>(`/api/strategies/${id}`, { method: 'DELETE' }),
+  interpretStrategy: (id: string) =>
+    request<{ interpretation: Interpretation; approved: boolean }>(`/api/strategies/${id}/interpretation`, {
+      method: 'POST',
+    }),
+  approveStrategy: (id: string, approve: boolean, fingerprint?: string) =>
+    request<{ strategy: Strategy; interpretation?: Interpretation; note?: string }>(
+      `/api/strategies/${id}/approval`,
+      { method: 'POST', body: JSON.stringify({ approve, fingerprint }) },
+    ),
 
   listJournal: (params: Record<string, string> = {}) => {
     const query = new URLSearchParams(
