@@ -96,6 +96,7 @@ export interface AppStatus {
 }
 
 export type JournalOutcome = 'win' | 'loss' | 'breakeven' | 'open' | 'rejected' | 'error';
+export type JournalSource = 'demo' | 'backtest' | 'live' | 'manual' | 'unknown';
 
 export interface JournalEntry {
   id: string;
@@ -113,6 +114,8 @@ export interface JournalEntry {
   exitReason: string;
   profitLoss: number | null;
   outcome: JournalOutcome;
+  /** Where the trade came from: demo account, MT5 tester, live account or manual entry. */
+  source: JournalSource;
   note: string;
 }
 

@@ -18,6 +18,7 @@ import {
   validateStrategyInput,
 } from './strategy.js';
 import { interpretStrategy, isApproved } from './interpreter.js';
+import { buildPerformance } from './performance.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -458,6 +459,7 @@ export function createApp() {
     const direction = String(req.query.direction || '');
     const outcome = String(req.query.outcome || '');
     const strategyId = String(req.query.strategyId || '');
+    const source = String(req.query.source || '');
     const limit = Math.min(Math.max(Number(req.query.limit) || 200, 1), 1000);
 
     let entries = [...state.journal].sort((a, b) =>
@@ -466,6 +468,7 @@ export function createApp() {
     if (direction) entries = entries.filter((entry) => entry.direction === direction);
     if (outcome) entries = entries.filter((entry) => entry.outcome === outcome);
     if (strategyId) entries = entries.filter((entry) => entry.strategyId === strategyId);
+    if (source) entries = entries.filter((entry) => (entry.source || 'unknown') === source);
     if (q) {
       entries = entries.filter((entry) =>
         JSON.stringify(entry).toLowerCase().includes(q),
@@ -474,7 +477,7 @@ export function createApp() {
     res.json({ entries: entries.slice(0, limit), total: entries.length });
   });
 
-  app.get('/api/journal/export.csv', (_req, res) => {
+  app.get('/api/journal/export.csv', (req, res) => {
     const columns = [
       'timestamp',
       'symbol',
@@ -489,6 +492,7 @@ export function createApp() {
       'exitReason',
       'profitLoss',
       'outcome',
+      'source',
       'note',
     ];
     const escape = (value) => {
@@ -496,6 +500,17 @@ export function createApp() {
       return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
     };
     const rows = [...getState().journal]
+      .filter((entry) => {
+        const strategyId = String(req.query.strategyId || '');
+        const source = String(req.query.source || '');
+        const direction = String(req.query.direction || '');
+        const outcome = String(req.query.outcome || '');
+        if (strategyId && entry.strategyId !== strategyId) return false;
+        if (source && (entry.source || 'unknown') !== source) return false;
+        if (direction && entry.direction !== direction) return false;
+        if (outcome && entry.outcome !== outcome) return false;
+        return true;
+      })
       .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)))
       .map((entry) =>
         columns
@@ -607,6 +622,10 @@ export function createApp() {
         return Number.isFinite(n) ? n : null;
       };
 
+      // Where the trade came from. Demo and backtest rows stay separate from live
+      // results so the dashboard can never present a tester result as live profit.
+      const allowedSources = ['demo', 'backtest', 'live', 'manual', 'unknown'];
+
       const entry = {
         id: newId('jnl'),
         timestamp: typeof body.timestamp === 'string' && body.timestamp ? body.timestamp.slice(0, 40) : nowIso(),
@@ -625,6 +644,7 @@ export function createApp() {
         exitReason: typeof body.exitReason === 'string' ? body.exitReason.slice(0, 300) : '',
         profitLoss: num(body.profitLoss),
         outcome: allowedOutcomes.includes(body.outcome) ? body.outcome : 'open',
+        source: allowedSources.includes(body.source) ? body.source : 'unknown',
         note: typeof body.note === 'string' ? body.note.slice(0, 500) : '',
       };
 
@@ -637,6 +657,18 @@ export function createApp() {
     } catch (err) {
       next(err);
     }
+  });
+
+  // ------------------------------------------------------------ performance
+  // Statistics are computed from journal rows the EA reported. An empty journal
+  // returns zeros, never a sample curve or an invented win rate.
+  app.get('/api/performance', (req, res) => {
+    res.json(
+      buildPerformance(getState().journal, {
+        strategyId: String(req.query.strategyId || ''),
+        source: String(req.query.source || ''),
+      }),
+    );
   });
 
   app.use('/api', (_req, res) => {
