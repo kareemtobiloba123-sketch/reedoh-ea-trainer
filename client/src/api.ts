@@ -78,7 +78,7 @@ export const api = {
 
   getSettings: () => request<AppSettings>('/api/settings'),
   updateSettings: (body: Record<string, unknown>) =>
-    request<{ ok: true; settings: AppSettings }>('/api/settings', {
+    request<{ ok: true; settings: AppSettings; eaTokenOnce?: string }>('/api/settings', {
       method: 'PUT',
       body: JSON.stringify(body),
     }),

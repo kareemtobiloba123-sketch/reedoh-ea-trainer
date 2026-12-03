@@ -356,6 +356,9 @@ export function createApp() {
       });
       res.json({
         ok: true,
+        // The new token is shown exactly once, at rotation time, so it can be
+        // pasted into the EA inputs. It is never returned on later reads.
+        ...(body.rotateEaToken === true ? { eaTokenOnce: nextSettings.eaToken } : {}),
         settings: {
           ...nextSettings,
           eaToken: undefined,
