@@ -2,19 +2,20 @@
 
 A personal, beginner-friendly trading system with two halves:
 
-1. **A strategy training dashboard** (this repository) — where you write, save, review and test your trading rules in plain English.
+1. **A strategy training dashboard** (this repository) — where you write, save, review, approve and test your trading rules in plain English.
 2. **A MetaTrader 5 Expert Advisor** — the only component that talks to your broker and places orders.
 
-> **Stage 1 is what is built and running today: the dashboard, the strategy editor, the validation rules and the API contract the EA will use.** The interpreter (Stage 2), the MQL5 EA (Stage 3) and backtesting (Stage 5) follow on the same foundation. Pages that belong to later stages say so plainly instead of showing invented data.
+> **All six stages are built.** The dashboard, the strategy interpreter, the MQL5 EA, the token-protected EA link, the performance dashboard and the journal are in place.
+> Start with [`docs/USER-GUIDE.md`](./docs/USER-GUIDE.md); MT5 installation is in [`docs/MT5-SETUP.md`](./docs/MT5-SETUP.md).
 
 ---
 
 ## 1. Architecture
 
 ```
-┌────────────────────────────┐        HTTPS + JSON        ┌──────────────────────────┐
+┌────────────────────────────┐        HTTS + JSON        ┌──────────────────────────┐
 │  Dashboard (React + TS)    │  ────────────────────────► │  API server (Node/Expr.) │
-│  client/ → dist/           │  ◄──────────────────────── │  server/                 │
+│  client/ → dist/           │  ◄─────────────────────── │  server/                 │
 └────────────────────────────┘    strategies, settings    └───────────┬──────────────┘
                                                                        │
                                                         ┌──────────────▼──────────────┐
@@ -36,16 +37,16 @@ A personal, beginner-friendly trading system with two halves:
 
 | From | To | What | Auth |
 |---|---|---|---|
-| Dashboard | API | Read/write strategies, settings, journal | Same-origin session (no MT5 credentials) |
-| EA | API | Heartbeat + fetch the approved active strategy | `X-EA-Token` header |
+| Dashboard | API | Read/write strategies, interpretation, settings, journal, performance | Same-origin session (no MT5 credentials) |
+| EA | API | Fetch the approved active plan, report every trade | `X-EA-Token` header |
 | EA | MT5 terminal | Orders, prices, account info | MT5 terminal login (never leaves your machine) |
-| API | EA | Risk limits, direction filter, auto-trading flag | Returned in the heartbeat response |
+| API | EA | Risk limits, direction filter, auto-trading flag | Returned in the plan response |
 
 **Deliberate boundaries**
 
 - The dashboard **never** stores or requests your MT5 password or broker login. Only the EA, running inside your own terminal, has that.
 - The API never places orders and never connects to a broker. It is a rule store and a settings board.
-- A strategy is sent to the EA **only** when it is both `active` and `approved`. Approval comes from the Stage 2 interpreter, not from the editor.
+- A strategy is sent to the EA **only** when it is both `active` and `approved`. Approval comes from the interpreter, not from the editor.
 - The EA defaults to **demo only**. Live trading needs an explicit confirmation in Demo Trading *and* a live account inside MT5.
 
 ---
@@ -58,7 +59,7 @@ A personal, beginner-friendly trading system with two halves:
 | API | Node 20 + Express 5 (ESM) | One process serves the built dashboard and the API on `PORT` |
 | Storage | JSON document store with atomic writes | Zero setup for a personal tool; isolated behind `server/store.js` so it can become SQLite later |
 | Tests | `node --test` (built in) | No extra test framework to maintain |
-| EA | MQL5 (Stage 3) | Required by MetaTrader 5 |
+| EA | MQL5 | Required by MetaTrader 5 |
 
 ---
 
@@ -82,7 +83,7 @@ Useful checks:
 
 ```bash
 npm run typecheck   # TypeScript, no emit
-npm test            # API + validation tests
+npm test            # 24 tests: validation, interpreter, EA bridge, performance
 ```
 
 **Environment**
@@ -103,13 +104,14 @@ Your data lives in `data/store.json` (git-ignored). Delete that file to start fr
 ├── package.json              # scripts + deps (build, start, test, typecheck)
 ├── tsconfig.json             # strict TS for the dashboard
 ├── vite.config.ts            # client root, build → dist/, dev proxy /api
+├── Dockerfile                # Alpine image, builds the client, runs `npm start`
 ├── client/
 │   ├── index.html
 │   └── src/
 │       ├── main.tsx          # React entry
 │       ├── App.tsx           # the 8 routes
 │       ├── api.ts            # typed fetch wrapper for every endpoint
-│       ├── types.ts          # Strategy / settings / journal types (mirror the API)
+│       ├── types.ts          # Strategy / settings / journal / performance types
 │       ├── styles.css        # design system
 │       ├── hooks/useStatus.ts        # polls /api/status for the header
 │       ├── components/Layout.tsx     # sidebar + top bar + connection pills
@@ -117,18 +119,28 @@ Your data lives in `data/store.json` (git-ignored). Delete that file to start fr
 │       └── pages/
 │           ├── Home.tsx              # 1. Home
 │           ├── Strategies.tsx        # 2. My Strategies
-│           ├── StrategyEditor.tsx    # 3. Strategy Editor (the core of Stage 1)
-│           ├── Backtesting.tsx       # 4. Backtesting (Stage 5 placeholder)
-│           ├── DemoTrading.tsx       # 5. Demo Trading
-│           ├── Journal.tsx           # 6. Trading Journal
-│           ├── EaSettings.tsx        # 7. EA Settings
+│           ├── StrategyEditor.tsx    # 3. Strategy Editor + interpreter review
+│           ├── Backtesting.tsx       # 4. Backtesting + performance dashboard
+│           ├── DemoTrading.tsx       # 5. Demo Trading (+ demo-only results)
+│           ├── Journal.tsx           # 6. Trading Journal (search/filter/export)
+│           ├── EaSettings.tsx        # 7. EA Settings (token, URL)
 │           ├── RiskManagement.tsx    # 8. Risk Management
 │           └── NotFound.tsx
+├── mt5/
+│   └── ReedohEA.mq5         # the Expert Advisor (copy to MQL5/Experts, compile F7)
+├── docs/
+│   ├── USer-GUIDE.md        # how to use every part of the system
+│   └── MT5-SETUP.md         # EA installation + interface contract
 └── server/
     ├── index.js              # Express app: routes, validation, SPA fallback
     ├── store.js              # JSON store, atomic write, seed, demo-only defaults
     ├── strategy.js           # vocabulary, normalisation, validation, activation gate
-    └── strategy.test.js      # validation + API tests
+    ├── interpreter.js        # plain English → structured conditions, approval gate
+    ├── performance.js        # win rate, profit factor, drawdown, version comparison
+    ├── strategy.test.js      # validation + strategy API tests
+    ├── interpreter.test.js   # rule interpretation tests
+    ├── ea.test.js            # EA plan/journal endpoint tests
+    └── performance.test.js   # statistics + performance API tests
 ```
 
 ---
@@ -142,15 +154,31 @@ Your data lives in `data/store.json` (git-ignored). Delete that file to start fr
 5. Choose how the stop-loss and take-profit are defined (points, ATR multiple, %, or none).
 6. Pick your **timeframes** and **indicators** so the EA knows what data to load.
 7. **Save draft** as often as you like; every save that changes a condition bumps the version.
-8. When validation is clean, **Activate**. Only one strategy is active at a time.
+8. **Interpret my rules** — see how each line is read, fix whatever is flagged.
+9. **Approve these rules**, then **Activate**. Only one strategy is active at a time.
 
 **The editor refuses to guess.** If a condition row is half-filled, or two entry conditions contradict each other (same indicator and timeframe asked to be both above and below the same level), the save is rejected with the exact field named. There is no fallback rule.
 
-Saving an approved strategy clears its approval — you must re-review it in Stage 2 before the EA may trade it again.
+Saving an approved strategy clears its approval — you must re-review it before the EA may trade it again.
 
 ---
 
-## 6. API contract (the interface the EA will use)
+## 6. The Strategy Interpreter
+
+Each rule you write comes back with one of four verdicts:
+
+| Verdict | Meaning |
+|---|---|
+| **Understood** | Mapped to an executable condition, with the logic shown. |
+| **Needs clarification** | Something is missing (timeframe? value?). It says what to add. |
+| **Unsupported** | Cannot be expressed with the available indicators; it explains why and suggests a precise rewrite. |
+| **Ignored** | Boilerplate such as "wait for my entry conditions" — no condition is invented for it. |
+
+Contradictions are blocking. The interpreter never fills a gap with a guess, and an unapproved strategy never trades.
+
+---
+
+## 7. API contract
 
 All bodies are JSON. Errors use `{ "error": { "code", "message", "fields" } }`.
 
@@ -161,56 +189,84 @@ All bodies are JSON. Errors use `{ "error": { "code", "message", "fields" } }`.
 | `GET` | `/api/strategies` | List strategies (`?q=` search) |
 | `POST` | `/api/strategies` | Create (validated) |
 | `GET` | `/api/strategies/:id` | Read one |
-| `PUT` | `/api/strategies/:id` | Update (validated, bumps version) |
+| `PUT` | `/api/strategies/:id` | Update (validated, bumps version, revokes approval) |
 | `DELETE` | `/api/strategies/:id` | Delete |
+| `POST` | `/api/strategies/:id/interpretation` | Run the interpreter, store the result |
+| `POST` | `/api/strategies/:id/approval` | Approve the interpreted rules (bound to exact rule text) |
 | `POST` | `/api/strategies/:id/activation` | `{ "active": true }` — 409 with `missing[]` if incomplete |
 | `GET` | `/api/settings` | Global settings, EA status, masked token |
 | `PUT` | `/api/settings` | Update settings; `rotateEaToken: true` returns the new token once |
-| `GET` | `/api/journal` | Filtered journal (`q`, `direction`, `outcome`, `strategyId`) |
-| `GET` | `/api/journal/export.csv` | CSV export |
+| `GET` | `/api/journal` | Filtered journal (`q`, `direction`, `outcome`, `strategyId`, `source`) |
+| `GET` | `/api/journal/export.csv` | CSV export honouring the same filters |
+| `GET` | `/api/performance` | Win rate, profit/loss, profit factor, drawdown, version + source comparison |
 | `POST` | `/api/ea/heartbeat` | **EA only.** `X-EA-Token` required → returns strategy + limits |
+| `GET` | `/api/ea/plan` | **EA only.** Executable plan for the active *and* approved strategy, else `strategy: null` + reason |
+| `POST` | `/api/ea/journal` | **EA only.** Records an open/close/rejection/error row |
 
-### Heartbeat (Stage 3/4)
+### Plan response (Stage 4)
 
 ```http
-POST /api/ea/heartbeat
+GET /api/ea/plan
 X-EA-Token: <token from EA Settings>
-Content-Type: application/json
-
-{ "terminal": "MetaTrader 5 build 4755", "account": "12345678", "accountType": "demo", "symbol": "Volatility 75 Index" }
 ```
 
-The response contains `autoTradingEnabled`, `tradingMode`, `allowedDirections`, the risk limits, and `strategy` — `null` unless a strategy is active **and** approved. A missing or wrong token returns `401` and nothing else.
+```json
+{
+  "ok": true,
+  "autoTradingEnabled": false,
+  "tradingMode": "demo",
+  "allowedDirections": "both",
+  "risk": { "riskPerTradePercent": 1, "maxDailyLossPercent": 3, "maxTradesPerDay": 3, "maxOpenPositions": 1 },
+  "strategy": {
+    "id": "str_...",
+    "name": "Reedoh Volatility Strategy",
+    "version": 2,
+    "symbol": "Volatility 75 Index",
+    "approved": true,
+    "entryConditions": [{ "left": "Close", "operator": "crosses_above", "right": "EMA(50)", "timeframe": "M15" }],
+    "exitConditions": [],
+    "stopLoss": { "mode": "points", "value": 500 },
+    "takeProfit": { "mode": "points", "value": 1000 }
+  },
+  "reason": null
+}
+```
+
+`strategy` is `null` with `reason` set to `no_active_strategy` or `strategy_not_approved` whenever the EA must stand aside. A missing or wrong token returns `401` and nothing else.
 
 ---
 
-## 7. Safety rules enforced by code
+## 8. Safety rules enforced by code
 
 - `tradingMode` defaults to `demo`; setting `live` requires `acknowledgeLiveRisk: true`.
 - `autoTradingEnabled` defaults to `false`.
+- No stop-loss → no trade; the activation gate refuses a strategy without one.
 - Activation is refused when entry conditions, an exit, or SL/TP are missing — the response lists what is missing.
-- Unapproved strategies are never handed to the EA.
+- Unapproved strategies are never handed to the EA, and an edit revokes approval.
+- One trade per signal; daily loss limit, daily trade cap and open-position cap are checked before every entry.
 - The EA token is generated on first run, stored server-side, and shown only once when rotated.
 - MT5 credentials are never part of this application.
+- Performance statistics come only from journal rows the EA reported; an empty journal shows an explicit empty state, never a sample curve.
 
 ---
 
-## 8. Roadmap
+## 9. Roadmap
 
 | Stage | Scope | Status |
 |---|---|---|
 | 1 | Dashboard, strategy editor, validation, API contract | **Done** |
-| 2 | Interpreter: plain English → structured rules, per-rule explanation, approve/reject, ambiguity questions | Next |
-| 3 | MQL5 EA: V75, risk limits, one-trade-per-signal, on-chart status, journal reporting | Planned |
-| 4 | EA ↔ dashboard link: heartbeat, approved strategy delivery, connection status | Planned |
-| 5 | Backtesting via MT5 Strategy Tester, demo trading, performance dashboard, version comparison | Planned |
-| 6 | Full system test, installation and usage documentation | Planned |
+| 2 | Interpreter: plain English → structured rules, per-rule explanation, approve/reject, ambiguity questions | **Done** |
+| 3 | MQL5 EA: V75, risk limits, one-trade-per-signal, on-chart status, journal reporting | **Done** |
+| 4 | EA ↔ dashboard link: plan delivery, journal ingest, connection status, setup docs | **Done** |
+| 5 | Backtesting via MT5 Strategy Tester, demo trading, performance dashboard, version comparison | **Done** |
+| 6 | Full system test, installation and usage documentation | **Done** |
 
 ---
 
-## 9. Honest limitations
+## 10. Honest limitations
 
 - A profitable backtest never guarantees future profits; nothing in this system claims otherwise.
+- The MQL5 source is delivered as code. It cannot be compiled or run against a broker from this environment, so its compilation in MetaEditor and its behaviour on a live chart are verified by you, not here. The dashboard half is covered by the automated tests.
 - The JSON store is single-process and fine for one person. Multiple server instances would need a real database.
 - Volatility 75 Index is a synthetic instrument offered by Deriv; symbol naming differs per broker (`Volatility 75 Index`, `Volatility 75`, `v75`). Confirm the exact name in Market Watch.
 - Trading involves real risk of loss. Test on demo first.
