@@ -15,11 +15,13 @@ import type {
   ApiError,
   Condition,
   Direction,
+  Interpretation,
   LimitMode,
   LimitRule,
   Meta,
   Readiness,
   RiskSettings,
+  RuleStatus,
   Strategy,
   ValidationIssue,
 } from '../types';
@@ -43,6 +45,13 @@ interface Draft {
 function uid(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
+
+const RULE_STATUS: Record<RuleStatus, string> = {
+  interpreted: 'Understood',
+  needs_clarification: 'Needs your answer',
+  unsupported: 'Cannot compile',
+  meta: 'Note only',
+};
 
 function newCondition(): Condition {
   return { id: uid('cond'), left: '', operator: '', right: '', timeframe: '', note: '' };
@@ -238,6 +247,9 @@ export default function StrategyEditor() {
   const [errors, setErrors] = useState<ValidationIssue[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [readiness, setReadiness] = useState<Readiness | null>(null);
+  const [interpretation, setInterpretation] = useState<Interpretation | null>(null);
+  const [interpreting, setInterpreting] = useState(false);
+  const [approving, setApproving] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'good' | 'bad' | 'warn' | 'info'; text: string } | null>(
     initialNotice ? { tone: 'good', text: initialNotice } : null,
   );
@@ -329,6 +341,51 @@ export default function StrategyEditor() {
       setNotice({ tone: 'bad', text: apiError.message });
     } finally {
       setSaving(false);
+    }
+  }
+
+  const operatorLabel = (value: string) =>
+    meta?.operators.find((option) => option.value === value)?.label ?? value;
+
+  async function interpretRules() {
+    if (!strategy) {
+      setNotice({ tone: 'warn', text: 'Save the strategy before interpreting its rules.' });
+      return;
+    }
+    setInterpreting(true);
+    setNotice(null);
+    try {
+      const result = await api.interpretStrategy(strategy.id);
+      setInterpretation(result.interpretation);
+      setNotice({
+        tone: result.interpretation.readyForApproval ? 'good' : 'warn',
+        text: result.interpretation.summary,
+      });
+    } catch (error) {
+      const apiError = error as ApiError;
+      setNotice({ tone: 'bad', text: apiError.message });
+    } finally {
+      setInterpreting(false);
+    }
+  }
+
+  async function setApproval(approve: boolean) {
+    if (!strategy) return;
+    setApproving(true);
+    setNotice(null);
+    try {
+      const result = await api.approveStrategy(strategy.id, approve, interpretation?.fingerprint);
+      setStrategy(result.strategy);
+      if (result.interpretation) setInterpretation(result.interpretation);
+      setNotice({
+        tone: approve ? 'good' : 'warn',
+        text: result.note ?? (approve ? 'Rules approved.' : 'Approval withdrawn.'),
+      });
+    } catch (error) {
+      const apiError = error as ApiError;
+      setNotice({ tone: 'bad', text: apiError.message });
+    } finally {
+      setApproving(false);
     }
   }
 
@@ -808,11 +865,127 @@ export default function StrategyEditor() {
               </Notice>
             ) : null}
 
-            <Notice tone="info" title="Interpreter approval (Stage 2).">
-              {strategy?.approved
-                ? 'This strategy is approved for execution.'
-                : 'Not reviewed yet. Until the interpreter review is approved, the EA will not trade this strategy even when it is active.'}
-            </Notice>
+            <div className="interp">
+              <div className="row">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={interpretRules}
+                  disabled={isNew || interpreting}
+                >
+                  {interpreting ? 'Interpreting…' : interpretation ? 'Interpret again' : 'Interpret my rules'}
+                </button>
+                <div className="spacer" />
+                {interpretation ? (
+                  <span className="dim small">Read {formatDate(interpretation.generatedAt)}</span>
+                ) : null}
+              </div>
+
+              {isNew ? (
+                <Notice tone="info" title="Interpreter review">
+                  Save the strategy first, then the interpreter will read your written rules into structured
+                  conditions you can check and approve.
+                </Notice>
+              ) : null}
+
+              {interpretation ? (
+                <>
+                  <Notice
+                    tone={
+                      interpretation.counts.blocking > 0
+                        ? 'warn'
+                        : interpretation.readyForApproval
+                          ? 'good'
+                          : 'info'
+                    }
+                    title="How your rules were read"
+                  >
+                    {interpretation.summary}
+                  </Notice>
+
+                  {interpretation.issues.length ? (
+                    <ul className="issue-list">
+                      {interpretation.issues.map((issue, index) => (
+                        <li key={`${issue.code}-${index}`} className={issue.severity}>
+                          <span className="tag">{issue.severity === 'blocking' ? 'Must fix' : 'Worth a look'}</span>{' '}
+                          {issue.message}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+
+                  <ul className="rule-list">
+                    {interpretation.rules.map((rule) => (
+                      <li key={`${rule.kind}-${rule.index}`} className={`rule-row ${rule.status}`}>
+                        <div className="rule-head">
+                          <span className={`rule-status ${rule.status}`}>{RULE_STATUS[rule.status]}</span>
+                          <span className="rule-kind">{rule.kind === 'entry' ? 'Entry' : 'Exit'}</span>
+                          <span className="rule-text">{rule.text}</span>
+                        </div>
+                        {rule.condition ? (
+                          <div className="rule-body">
+                            <code>
+                              {rule.condition.left} {operatorLabel(rule.condition.operator)} {rule.condition.right}
+                              {rule.condition.timeframe ? ` · ${rule.condition.timeframe}` : ''}
+                            </code>
+                            {rule.mql5 ? <pre className="code">{rule.mql5}</pre> : null}
+                          </div>
+                        ) : null}
+                        {rule.explanation ? <div className="rule-body dim small">{rule.explanation}</div> : null}
+                        {rule.question ? (
+                          <div className="rule-body">
+                            <strong>Question for you:</strong> {rule.question}
+                          </div>
+                        ) : null}
+                        {rule.suggestion ? (
+                          <div className="rule-body">
+                            <strong>Try instead:</strong> {rule.suggestion}
+                          </div>
+                        ) : null}
+                        {rule.assumptions?.length ? (
+                          <div className="rule-body dim small">
+                            {rule.assumptions.map((note) => (
+                              <div key={note}>Assumption: {note}</div>
+                            ))}
+                          </div>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="btn-row">
+                    {strategy?.approved ? (
+                      <button
+                        type="button"
+                        className="btn danger small"
+                        onClick={() => setApproval(false)}
+                        disabled={approving}
+                      >
+                        Withdraw approval
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn primary"
+                        onClick={() => setApproval(true)}
+                        disabled={approving || !interpretation.readyForApproval}
+                      >
+                        {approving ? 'Approving…' : 'Approve these rules'}
+                      </button>
+                    )}
+                    {strategy?.approvedAt ? (
+                      <span className="dim small">Approved {formatDate(strategy.approvedAt)}</span>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <Notice tone={strategy?.approved ? 'good' : 'info'} title="Interpreter approval">
+                  {strategy?.approved
+                    ? 'This strategy is approved for execution.'
+                    : 'Not reviewed yet. Until the interpreter review is approved, the EA will not trade this strategy even when it is active.'}
+                </Notice>
+              )}
+            </div>
 
             <div className="row">
               <Toggle
