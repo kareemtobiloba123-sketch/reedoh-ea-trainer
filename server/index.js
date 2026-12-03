@@ -544,6 +544,101 @@ export function createApp() {
     }
   });
 
+  // The EA pulls the executable plan here. It only ever receives a strategy
+  // that is ACTIVE and APPROVED, so an unapproved draft can never trade.
+  app.get('/api/ea/plan', (req, res) => {
+    if (!requireEaToken(req, res)) return;
+    const state = getState();
+    const active = activeStrategy();
+
+    let reason = null;
+    let plan = null;
+
+    if (!active) {
+      reason = 'no_active_strategy';
+    } else if (!isApproved(active)) {
+      reason = 'strategy_not_approved';
+    } else {
+      plan = {
+        id: active.id,
+        name: active.name,
+        version: active.version,
+        symbol: active.symbol,
+        direction: active.direction,
+        approved: true,
+        approvedAt: active.approvedAt ?? null,
+        timeframes: active.timeframes,
+        indicators: active.indicators,
+        entryConditions: active.entryConditions,
+        exitConditions: active.exitConditions,
+        stopLoss: active.stopLoss,
+        takeProfit: active.takeProfit,
+        risk: active.risk,
+      };
+    }
+
+    res.json({
+      ok: true,
+      serverTime: nowIso(),
+      autoTradingEnabled: Boolean(state.settings.autoTradingEnabled),
+      tradingMode: state.settings.tradingMode,
+      allowedDirections: state.settings.allowedDirections,
+      risk: state.settings.risk,
+      strategy: plan,
+      reason,
+    });
+  });
+
+  // The EA records every open, close and rejected signal here.
+  app.post('/api/ea/journal', async (req, res, next) => {
+    try {
+      if (!requireEaToken(req, res)) return;
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const allowedOutcomes = ['win', 'loss', 'breakeven', 'open', 'rejected', 'error'];
+      const direction = body.direction === 'sell' ? 'sell' : body.direction === 'buy' ? 'buy' : null;
+
+      if (!direction) {
+        res.status(400).json({ error: 'direction must be "buy" or "sell".' });
+        return;
+      }
+
+      const num = (value) => {
+        const n = typeof value === 'number' ? value : Number.parseFloat(String(value ?? ''));
+        return Number.isFinite(n) ? n : null;
+      };
+
+      const entry = {
+        id: newId('jnl'),
+        timestamp: typeof body.timestamp === 'string' && body.timestamp ? body.timestamp.slice(0, 40) : nowIso(),
+        symbol: typeof body.symbol === 'string' && body.symbol ? body.symbol.slice(0, 60) : 'Unknown',
+        direction,
+        entryPrice: num(body.entryPrice),
+        exitPrice: num(body.exitPrice),
+        stopLoss: num(body.stopLoss),
+        takeProfit: num(body.takeProfit),
+        strategyId: typeof body.strategyId === 'string' ? body.strategyId.slice(0, 60) : null,
+        strategyName: typeof body.strategyName === 'string' ? body.strategyName.slice(0, 120) : 'Unknown strategy',
+        strategyVersion: Number.isFinite(Number(body.strategyVersion)) ? Number(body.strategyVersion) : 0,
+        entryConditionsMet: Array.isArray(body.entryConditionsMet)
+          ? body.entryConditionsMet.filter((c) => typeof c === 'string').slice(0, 20).map((c) => c.slice(0, 200))
+          : [],
+        exitReason: typeof body.exitReason === 'string' ? body.exitReason.slice(0, 300) : '',
+        profitLoss: num(body.profitLoss),
+        outcome: allowedOutcomes.includes(body.outcome) ? body.outcome : 'open',
+        note: typeof body.note === 'string' ? body.note.slice(0, 500) : '',
+      };
+
+      await mutate((state) => {
+        state.journal.unshift(entry);
+        if (state.journal.length > 5000) state.journal.length = 5000;
+      });
+
+      res.status(201).json({ ok: true, entry });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Unknown API endpoint.' });
   });
