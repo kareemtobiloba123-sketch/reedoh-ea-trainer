@@ -6,6 +6,7 @@ import type {
   Interpretation,
   JournalEntry,
   Meta,
+  PerformanceReport,
   Readiness,
   RiskSettings,
   Strategy,
@@ -86,8 +87,14 @@ export const api = {
     );
   },
 
-  getSettings: () => request<AppSettings>('/api/settings'),
-  updateSettings: (body: Record<string, unknown>) =>
+  getPerformance: (params: Record<string, string> = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(params).filter(([, value]) => value !== ''),
+    ).toString();
+    return request<PerformanceReport>(`/api/performance${query ? `?${query}` : ''}`);
+  },
+
+  getSettings: () => request<AppSettings>('/api/settings'),  updateSettings: (body: Record<string, unknown>) =>
     request<{ ok: true; settings: AppSettings; eaTokenOnce?: string }>('/api/settings', {
       method: 'PUT',
       body: JSON.stringify(body),

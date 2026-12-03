@@ -146,6 +146,77 @@ export interface AppSettings {
   eaConnection: Omit<EaConnection, 'connected'>;
 }
 
+export interface PerformanceCurvePoint {
+  timestamp: string;
+  equity: number;
+  profitLoss: number;
+  id: string;
+}
+
+export interface PerformanceStats {
+  trades: number;
+  wins: number;
+  losses: number;
+  breakeven: number;
+  winRate: number;
+  grossProfit: number;
+  grossLoss: number;
+  netProfit: number;
+  /** null means there were no losing trades yet, which is not a perfect ratio. */
+  profitFactor: number | null;
+  averageWin: number;
+  averageLoss: number;
+  expectancy: number;
+  maxDrawdown: number;
+  bestTrade: number | null;
+  worstTrade: number | null;
+  firstTradeAt: string | null;
+  lastTradeAt: string | null;
+  curve: PerformanceCurvePoint[];
+}
+
+export interface PerformanceTotals extends PerformanceStats {
+  open: number;
+  rejected: number;
+  error: number;
+  entries: number;
+}
+
+export interface VersionPerformance {
+  key: string;
+  strategyId: string | null;
+  strategyName: string;
+  strategyVersion: number;
+  trades: number;
+  wins: number;
+  losses: number;
+  breakeven: number;
+  winRate: number;
+  netProfit: number;
+  profitFactor: number | null;
+  maxDrawdown: number;
+  expectancy: number;
+}
+
+export interface SourcePerformance {
+  source: JournalSource;
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  netProfit: number;
+  profitFactor: number | null;
+  maxDrawdown: number;
+}
+
+export interface PerformanceReport {
+  generatedAt: string;
+  filters: { strategyId: string | null; source: string | null };
+  totals: PerformanceTotals;
+  byVersion: VersionPerformance[];
+  bySource: SourcePerformance[];
+}
+
 export interface StrategyResponse {
   strategy: Strategy;
   warnings?: string[];
