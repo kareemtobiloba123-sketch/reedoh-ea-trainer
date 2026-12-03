@@ -13,7 +13,7 @@ A personal, beginner-friendly trading system with two halves:
 ## 1. Architecture
 
 ```
-┌────────────────────────────┐        HTTS + JSON        ┌──────────────────────────┐
+┌────────────────────────────┐       HTTPS + JSON        ┌──────────────────────────┐
 │  Dashboard (React + TS)    │  ────────────────────────► │  API server (Node/Expr.) │
 │  client/ → dist/           │  ◄─────────────────────── │  server/                 │
 └────────────────────────────┘    strategies, settings    └───────────┬──────────────┘
@@ -129,7 +129,7 @@ Your data lives in `data/store.json` (git-ignored). Delete that file to start fr
 ├── mt5/
 │   └── ReedohEA.mq5         # the Expert Advisor (copy to MQL5/Experts, compile F7)
 ├── docs/
-│   ├── USer-GUIDE.md        # how to use every part of the system
+│   ├── USER-GUIDE.md        # how to use every part of the system
 │   └── MT5-SETUP.md         # EA installation + interface contract
 └── server/
     ├── index.js              # Express app: routes, validation, SPA fallback
