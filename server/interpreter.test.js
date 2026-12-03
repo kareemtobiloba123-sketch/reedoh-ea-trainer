@@ -62,7 +62,10 @@ test('flags contradictory rules as blocking', () => {
       entryRulesText: 'Close is above EMA(50) on M15.\nClose is below EMA(50) on M15.',
     }),
   );
-  assert.equal(result.counts.interpreted, 2);
+  assert.equal(result.counts.interpreted, 3);
+  const entryRules = result.rules.filter((rule) => rule.kind === 'entry');
+  assert.equal(entryRules.length, 2);
+  assert.ok(entryRules.every((rule) => rule.status === 'interpreted'));
   assert.ok(result.issues.some((issue) => issue.code === 'contradiction'));
   assert.equal(result.readyForApproval, false);
 });
@@ -95,8 +98,9 @@ test('splits a compound rule and records assumptions instead of hiding them', ()
       indicators: ['EMA(50)', 'RSI(14)'],
     }),
   );
-  assert.equal(result.counts.interpreted, 2);
-  const [first, second] = result.rules;
+  const entryRules = result.rules.filter((rule) => rule.kind === 'entry');
+  assert.equal(entryRules.length, 2);
+  const [first, second] = entryRules;
   assert.equal(first.condition.left, 'Close');
   assert.equal(first.condition.right, 'EMA(50)');
   assert.ok(first.assumptions.some((note) => /read as the candle Close/i.test(note)));
