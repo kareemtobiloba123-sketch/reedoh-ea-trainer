@@ -23,6 +23,7 @@ export default function Journal() {
   const [direction, setDirection] = useState('');
   const [outcome, setOutcome] = useState('');
   const [strategyId, setStrategyId] = useState('');
+  const [source, setSource] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,7 +31,7 @@ export default function Journal() {
     let cancelled = false;
     setLoading(true);
     api
-      .listJournal({ q, direction, outcome, strategyId })
+      .listJournal({ q, direction, outcome, strategyId, source })
       .then((result) => {
         if (cancelled) return;
         setEntries(result.entries);
@@ -46,7 +47,7 @@ export default function Journal() {
     return () => {
       cancelled = true;
     };
-  }, [q, direction, outcome, strategyId]);
+  }, [q, direction, outcome, strategyId, source]);
 
   useEffect(() => {
     api
@@ -56,8 +57,8 @@ export default function Journal() {
   }, []);
 
   const filtersActive = useMemo(
-    () => Boolean(q || direction || outcome || strategyId),
-    [q, direction, outcome, strategyId],
+    () => Boolean(q || direction || outcome || strategyId || source),
+    [q, direction, outcome, strategyId, source],
   );
 
   return (
@@ -66,7 +67,7 @@ export default function Journal() {
         title="Trading Journal"
         subtitle="Every trade, signal and rejected signal, with the reason it happened."
         actions={
-          <a className="btn" href="/api/journal/export.csv" download>
+          <a className="btn" href={`/api/journal/export.csv${source ? `?source=${source}` : ''}`} download>
             Export CSV
           </a>
         }
@@ -106,6 +107,18 @@ export default function Journal() {
                 </option>
               ))}
             </select>
+            <select
+              aria-label="Filter by source"
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+            >
+              <option value="">All sources</option>
+              <option value="backtest">MT5 backtest</option>
+              <option value="demo">Demo account</option>
+              <option value="live">Live account</option>
+              <option value="manual">Manual entry</option>
+              <option value="unknown">Unlabelled</option>
+            </select>
             {filtersActive ? (
               <button
                 type="button"
@@ -115,6 +128,7 @@ export default function Journal() {
                   setDirection('');
                   setOutcome('');
                   setStrategyId('');
+                  setSource('');
                 }}
               >
                 Clear
@@ -160,6 +174,7 @@ export default function Journal() {
                     <th>SL</th>
                     <th>TP</th>
                     <th>Strategy</th>
+                    <th>Source</th>
                     <th>Entry conditions met</th>
                     <th>Exit reason</th>
                     <th>P/L</th>
@@ -183,8 +198,7 @@ export default function Journal() {
                       <td>
                         {entry.strategyName} <span className="dim">v{entry.strategyVersion}</span>
                       </td>
-                      <td className="wrap-cell">{entry.entryConditionsMet.join(' · ') || '—'}</td>
-                      <td className="wrap-cell">{entry.exitReason || '—'}</td>
+                      <td className="wrap-cell">{entry.entryConditionsMet.join(' · ') || '—'}</td>                      <td className="wrap-cell">{entry.exitReason || '—'}</td>
                       <td className={entry.profitLoss !== null && entry.profitLoss < 0 ? 'neg' : 'pos'}>
                         {money(entry.profitLoss)}
                       </td>
