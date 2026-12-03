@@ -94,6 +94,27 @@ export interface AppStatus {
   };
 }
 
+export type JournalOutcome = 'win' | 'loss' | 'breakeven' | 'open' | 'rejected' | 'error';
+
+export interface JournalEntry {
+  id: string;
+  timestamp: string;
+  symbol: string;
+  direction: 'buy' | 'sell';
+  entryPrice: number | null;
+  exitPrice: number | null;
+  stopLoss: number | null;
+  takeProfit: number | null;
+  strategyId: string | null;
+  strategyName: string;
+  strategyVersion: number;
+  entryConditionsMet: string[];
+  exitReason: string;
+  profitLoss: number | null;
+  outcome: JournalOutcome;
+  note: string;
+}
+
 export interface OperatorOption {
   value: string;
   label: string;

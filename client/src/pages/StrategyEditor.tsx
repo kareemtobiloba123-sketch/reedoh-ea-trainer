@@ -117,7 +117,18 @@ function ConditionRows({
   onChange: (next: Condition[]) => void;
 }) {
   const sources = useMemo(
-    () => [...new Set([...meta.priceSources, ...meta.indicatorsPlaceholder])],
+    () => [
+      ...new Set([
+        ...meta.priceSources,
+        'EMA(50)',
+        'EMA(200)',
+        'SMA(20)',
+        'RSI(14)',
+        'ATR(14)',
+        'MACD line',
+        'Signal line',
+      ]),
+    ],
     [meta],
   );
 

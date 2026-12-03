@@ -368,6 +368,67 @@ export function createApp() {
     }
   });
 
+  // --------------------------------------------------------------- journal
+  // Empty until the EA starts reporting trades (Stage 4/5). Nothing is ever
+  // fabricated here: an empty journal means no trades were recorded.
+  app.get('/api/journal', (req, res) => {
+    const state = getState();
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const direction = String(req.query.direction || '');
+    const outcome = String(req.query.outcome || '');
+    const strategyId = String(req.query.strategyId || '');
+    const limit = Math.min(Math.max(Number(req.query.limit) || 200, 1), 1000);
+
+    let entries = [...state.journal].sort((a, b) =>
+      String(b.timestamp).localeCompare(String(a.timestamp)),
+    );
+    if (direction) entries = entries.filter((entry) => entry.direction === direction);
+    if (outcome) entries = entries.filter((entry) => entry.outcome === outcome);
+    if (strategyId) entries = entries.filter((entry) => entry.strategyId === strategyId);
+    if (q) {
+      entries = entries.filter((entry) =>
+        JSON.stringify(entry).toLowerCase().includes(q),
+      );
+    }
+    res.json({ entries: entries.slice(0, limit), total: entries.length });
+  });
+
+  app.get('/api/journal/export.csv', (_req, res) => {
+    const columns = [
+      'timestamp',
+      'symbol',
+      'direction',
+      'entryPrice',
+      'exitPrice',
+      'stopLoss',
+      'takeProfit',
+      'strategyName',
+      'strategyVersion',
+      'entryConditionsMet',
+      'exitReason',
+      'profitLoss',
+      'outcome',
+      'note',
+    ];
+    const escape = (value) => {
+      const text = value === null || value === undefined ? '' : String(value);
+      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const rows = [...getState().journal]
+      .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)))
+      .map((entry) =>
+        columns
+          .map((column) => {
+            const value = entry[column];
+            return escape(Array.isArray(value) ? value.join(' | ') : value);
+          })
+          .join(','),
+      );
+    res.type('text/csv');
+    res.setHeader('content-disposition', 'attachment; filename="reedoh-journal.csv"');
+    res.send([columns.join(','), ...rows].join('\n'));
+  });
+
   // --------------------------------------------------------- EA bridge (stub)
   // Implemented now so the dashboard status is real; the MQL5 EA in Stage 3/4
   // calls this endpoint with the token from EA Settings.

@@ -3,6 +3,7 @@ import type {
   AppSettings,
   AppStatus,
   Direction,
+  JournalEntry,
   Meta,
   Readiness,
   RiskSettings,
@@ -65,6 +66,15 @@ export const api = {
       body: JSON.stringify({ active }),
     }),
   deleteStrategy: (id: string) => request<{ ok: true }>(`/api/strategies/${id}`, { method: 'DELETE' }),
+
+  listJournal: (params: Record<string, string> = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(params).filter(([, value]) => value !== ''),
+    ).toString();
+    return request<{ entries: JournalEntry[]; total: number }>(
+      `/api/journal${query ? `?${query}` : ''}`,
+    );
+  },
 
   getSettings: () => request<AppSettings>('/api/settings'),
   updateSettings: (body: Record<string, unknown>) =>
