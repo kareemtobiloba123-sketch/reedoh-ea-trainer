@@ -146,6 +146,8 @@ export function normalizeStrategyInput(input) {
     indicators,
     entryRulesText: text(source.entryRulesText, 8000),
     exitRulesText: text(source.exitRulesText, 8000),
+    // The whole strategy written in the trader's own words ("My Strategy").
+    rulebookText: text(source.rulebookText, 20000),
     entryConditions: Array.isArray(source.entryConditions)
       ? source.entryConditions.map(normalizeCondition)
       : [],

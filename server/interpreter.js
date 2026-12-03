@@ -222,7 +222,7 @@ function mql5Preview(condition, left, right) {
 }
 
 /** One written line -> one reported rule, with an explicit status. */
-function parseRule(rawText, kind, index) {
+export function parseRule(rawText, kind, index) {
   const text = String(rawText || '').trim();
   const rule = {
     index,
@@ -404,6 +404,8 @@ export function fingerprintOf(strategy) {
     indicators: [...(s.indicators || [])].map((i) => String(i).trim().toUpperCase()).sort(),
     entryRulesText: normalizeText(s.entryRulesText),
     exitRulesText: normalizeText(s.exitRulesText),
+    // The free-text rulebook is part of the strategy, so editing it revokes approval too.
+    rulebookText: normalizeText(s.rulebookText),
     entryConditions: (s.entryConditions || []).map(canonCondition),
     exitConditions: (s.exitConditions || []).map(canonCondition),
     stopLoss: { mode: s.stopLoss?.mode || '', value: s.stopLoss?.value ?? '' },

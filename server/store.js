@@ -101,6 +101,7 @@ function defaultState() {
     settings: defaultSettings(),
     strategies: [exampleStrategy()],
     journal: [],
+    paperRuns: [],
   };
 }
 
@@ -124,8 +125,16 @@ function migrate(raw) {
       },
       eaToken: raw.settings?.eaToken || base.settings.eaToken,
     },
-    strategies: Array.isArray(raw.strategies) ? raw.strategies : base.strategies,
+    strategies: Array.isArray(raw.strategies)
+      ? raw.strategies.map((strategy) => ({
+          ...strategy,
+          rulebookText: typeof strategy.rulebookText === 'string' ? strategy.rulebookText : '',
+        }))
+      : base.strategies,
     journal: Array.isArray(raw.journal) ? raw.journal : [],
+    // Practice simulations are kept apart from the journal so a synthetic run
+    // can never be counted as a demo or live result.
+    paperRuns: Array.isArray(raw.paperRuns) ? raw.paperRuns : [],
   };
 }
 
